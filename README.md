@@ -3,12 +3,43 @@
 Puts the menus of all JNR plugins under one **Extensions > JNR** entry, and updates the
 plugins from GitHub.
 
+![Drawing of the Extensions menu. Before, nine JNR entries are spread between other extensions. With JNR Menu, one JNR entry opens a submenu that holds them all](docs/images/menu.png)
+
 ## What it does
 
 - **One menu.** Every installed JNR plugin keeps its own submenu, inside **Extensions > JNR**.
   Toolbars, right-click menus and the menus of other extensions stay as they are.
 - **Check for Updates** lists the JNR plugins with the version you have, the version on
   GitHub and whether it is up to date. **Update** installs the newer one.
+
+## The menu
+
+```mermaid
+flowchart LR
+  E[Extensions] --> J[JNR]
+  J --> U[Check for Updates...]
+  J --> A[JNR Align & Distribute]
+  J --> D[Solid Doctor]
+  J --> S[JNR Stair and Railing]
+  J --> T[JNR Text Editor]
+  J --> X[JNR Trim & Extend]
+  J --> B[JNRAMRSU]
+  J --> BH[JNRAMRSU help]
+  J --> BB[JNRAMRSU BIM]
+  J --> V[Site Survey Tools]
+```
+
+Only the plugins you have installed are shown.
+
+## Updates
+
+Open **Extensions > JNR > Check for Updates**. This example has one update waiting:
+
+![The JNR Updates window: a list of plugins with installed version, GitHub version, status and an Update button, which is grey where there is nothing to install](docs/images/updates.png)
+
+After an update the window says to restart SketchUp:
+
+![The same window after the update, with Site Survey Tools marked Restart SketchUp](docs/images/updates-restart.png)
 
 | Status | Meaning |
 |---|---|
@@ -20,6 +51,19 @@ plugins from GitHub.
 
 Each download is checked before it is installed: it has to be complete, the right plugin
 and the right version.
+
+```mermaid
+flowchart TD
+  A([Check for Updates]) --> B{Is the plugin<br/>on GitHub?}
+  B -- no --> C[Not on GitHub<br/>Update is grey]
+  B -- yes --> D{Is GitHub newer?}
+  D -- no --> E[Nothing to install<br/>Update is grey]
+  D -- yes --> F[Click Update]
+  F --> G{Is the download complete,<br/>the right plugin and version?}
+  G -- no --> H[Nothing is changed<br/>and you are told why]
+  G -- yes --> I[Installed]
+  I --> J([Restart SketchUp])
+```
 
 ## Install
 
