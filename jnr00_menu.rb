@@ -6,7 +6,7 @@ require 'sketchup.rb'
 require 'extensions.rb'
 
 module JNRMenu
-  VERSION = '1.1.0'.freeze unless const_defined?(:VERSION, false)
+  VERSION = '1.2.0'.freeze unless const_defined?(:VERSION, false)
 
   unless file_loaded?(__FILE__)
     dir = __dir__.dup
@@ -14,7 +14,7 @@ module JNRMenu
     # The Plugins folder, used to tell which plugin is asking for a menu.
     PLUGINS = dir.tr('\\', '/').chomp('/').freeze
     ext = SketchupExtension.new('JNR Menu', File.join(dir, 'jnr00_menu', 'main'))
-    ext.description = 'Puts the menus of all JNR plugins under one JNR entry in the Extensions menu, and updates them from GitHub.'
+    ext.description = 'Puts the menus of all JNR plugins under one JNR entry in the Extensions menu, and updates or adds them from GitHub.'
     ext.version = VERSION
     ext.creator = 'JNR'
     ext.copyright = '2026 JNR'

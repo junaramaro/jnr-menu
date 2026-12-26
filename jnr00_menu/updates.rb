@@ -7,6 +7,7 @@ module JNRMenu
   # Extensions > JNR > Check for Updates.
   # The newest version is the VERSION in the plugin's loader file on GitHub, and
   # its install file is dist/<plugin>_<version>.rbz in the same repository.
+  # Repositories of plugins that are not installed yet are offered as new ones.
   module Updates
     OWNER = 'junaramaro'.freeze
     # Repositories whose name differs from the plugin's. For the others it is
@@ -17,9 +18,10 @@ module JNRMenu
       'jnr00_menu' => 'jnr-menu'
     }.freeze
     RAW = "https://raw.githubusercontent.com/#{OWNER}".freeze
+    LIST = "https://api.github.com/users/#{OWNER}/repos?per_page=100".freeze
     PATIENCE = 30 # seconds
 
-    Item = Struct.new(:id, :name, :have, :latest, :state, :note)
+    Item = Struct.new(:id, :name, :have, :latest, :state, :note, :about)
 
     class << self
       def show
@@ -45,17 +47,58 @@ module JNRMenu
       def check
         return if @busy
         @items = installed
-        @waiting = @items.size
-        @busy = @waiting > 0
+        @unlisted = false
+        @waiting = @items.size + 1
+        @busy = true
         render
-        @items.each do |item|
+        @items.dup.each do |item|
           get("#{RAW}/#{repo(item.id)}/HEAD/#{item.id}.rb") do |status, body|
             judge(item, status, body)
-            @waiting -= 1
-            @busy = false if @waiting.zero?
-            render
+            answered
           end
         end
+        look_for_new
+      end
+
+      def answered
+        @waiting -= 1
+        @busy = false if @waiting.zero?
+        render
+      end
+
+      # Goes through the public repositories for plugins that are not installed.
+      def look_for_new
+        get(LIST) do |status, body|
+          found = status == 200 ? candidates(body) : nil
+          @unlisted = found.nil?
+          (found || []).each do |id, about|
+            @waiting += 1
+            get("#{RAW}/#{repo(id)}/HEAD/#{id}.rb") do |code, loader|
+              add_new(id, about, loader) if code == 200
+              @unlisted = true unless [200, 404].include?(code)
+              answered
+            end
+          end
+          answered
+        end
+      end
+
+      # [[plugin, description]] of what could be a JNR plugin. Nil when the list is no use.
+      def candidates(body)
+        have = items.map { |i| i.id.downcase }
+        list = JSON.parse(body.to_s.dup.force_encoding('UTF-8')).reject { |r| r['fork'] || r['archived'] }
+        list = list.map { |r| [REPOS.key(r['name']) || r['name'].tr('-', '_'), r['description'].to_s] }
+        list.select { |id, _| id =~ /\A\w+\z/ && JNRMenu.member?(File.join(PLUGINS, "#{id}.rb")) && !have.include?(id.downcase) }
+      rescue JSON::ParserError, TypeError, NoMethodError
+        nil
+      end
+
+      def add_new(id, about, loader)
+        version = version_in(loader)
+        return unless version # not a plugin
+        name = loader.dup.force_encoding('UTF-8').scrub[/SketchupExtension\.new\(\s*(['"])(.+?)\1/, 2]
+        items << Item.new(id, name || id, nil, version, 'new', nil, about)
+        items.sort_by! { |i| [i.have ? 0 : 1, i.name.downcase] }
       end
 
       def judge(item, status, body)
@@ -85,8 +128,7 @@ module JNRMenu
 
       # The files are newer than what runs, until SketchUp is restarted.
       def restart?(item)
-        ext = Sketchup.extensions.find { |e| File.basename(e.extension_path.to_s.tr('\\', '/'), '.*') == item.id }
-        !ext.nil? && ext.loaded? && ext.version.to_s != item.have
+        running?(item.id) && extension(item.id).version.to_s != item.have
       end
 
       def version_in(text)
@@ -103,7 +145,7 @@ module JNRMenu
 
       def update(ids)
         return if @busy
-        queue = ids.map { |id| items.find { |i| i.id == id } }.compact.select { |i| %w[update error].include?(i.state) }
+        queue = ids.map { |id| items.find { |i| i.id == id } }.compact.select { |i| %w[update error new].include?(i.state) }
         return if queue.empty?
         @busy = true
         following(queue)
@@ -144,9 +186,22 @@ module JNRMenu
           File.binwrite(path, body)
           Sketchup.install_from_archive(path, false)
         end
+        fresh = item.have.nil?
         item.have = on_disk(item.id) || item.have
-        raise Archive::Bad, "SketchUp did not install it. Version #{item.have} is still there." unless item.have == item.latest
-        item.state = 'restart'
+        unless item.have == item.latest
+          raise Archive::Bad, fresh ? 'SketchUp did not install it.' : "SketchUp did not install it. Version #{item.have} is still there."
+        end
+        # SketchUp starts a new plugin right away, but an updated one after a restart.
+        item.state = fresh && running?(item.id) ? 'installed' : 'restart'
+      end
+
+      def running?(id)
+        ext = extension(id)
+        !ext.nil? && ext.loaded?
+      end
+
+      def extension(id)
+        Sketchup.extensions.find { |e| File.basename(e.extension_path.to_s.tr('\\', '/'), '.*') == id }
       end
 
       # ---- small things ------------------------------------------------------
@@ -188,7 +243,7 @@ module JNRMenu
 
       def render
         return unless @dialog && @dialog.visible?
-        data = { busy: @busy ? true : false, items: items.map(&:to_h) }
+        data = { busy: @busy ? true : false, unlisted: @unlisted ? true : false, items: items.map(&:to_h) }
         @dialog.execute_script("render(#{JSON.generate(data)})")
       end
     end

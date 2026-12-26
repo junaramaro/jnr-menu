@@ -1,7 +1,7 @@
 # JNR Menu for SketchUp
 
 Puts the menus of all JNR plugins under one **Extensions > JNR** entry, and updates the
-plugins from GitHub.
+plugins, or adds new ones, from GitHub.
 
 ![Drawing of the Extensions menu. Before, nine JNR entries are spread between other extensions. With JNR Menu, one JNR entry opens a submenu that holds them all](docs/images/menu.png)
 
@@ -11,6 +11,8 @@ plugins from GitHub.
   Toolbars, right-click menus and the menus of other extensions stay as they are.
 - **Check for Updates** lists the JNR plugins with the version you have, the version on
   GitHub and whether it is up to date. **Update** installs the newer one.
+- **New plugins.** JNR plugins on GitHub that you don't have are listed too, with an
+  **Install** button.
 
 ## The menu
 
@@ -41,12 +43,18 @@ After an update the window says to restart SketchUp:
 
 ![The same window after the update, with Site Survey Tools marked Restart SketchUp](docs/images/updates-restart.png)
 
+A plugin you don't have yet is at the end of the list, with **Install**. **Update all**
+leaves it alone:
+
+![The window with Solid Doctor at the end, marked Not installed, and an Install button](docs/images/updates-new.png)
+
 | Status | Meaning |
 |---|---|
 | Up to date | You have the version that is on GitHub |
 | Update available | GitHub has a newer version |
 | Yours is newer | Your version is newer than the one on GitHub, and is left alone |
 | Not on GitHub | The plugin has no public repository, so it cannot be updated from here |
+| Not installed | A JNR plugin on GitHub that you don't have |
 | Restart SketchUp | The new version is installed and works after a restart |
 
 Each download is checked before it is installed: it has to be complete, the right plugin
@@ -67,7 +75,7 @@ flowchart TD
 
 ## Install
 
-1. Download `dist/jnr00_menu_1.1.0.rbz`.
+1. Download `dist/jnr00_menu_1.2.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR**.
 
@@ -93,11 +101,12 @@ in `jnr00_menu/main.rb`.
 
 For updates, a repository under `junaramaro` needs:
 
-- the loader file at the top level, with a line such as `VERSION = '1.1.0'`
-- the installer at `dist/<plugin>_<version>.rbz`, such as `dist/jnr00_menu_1.1.0.rbz`
+- the loader file at the top level, with a line such as `VERSION = '1.2.0'`
+- the installer at `dist/<plugin>_<version>.rbz`, such as `dist/jnr00_menu_1.2.0.rbz`
 
 The repository has the plugin's name with `-` for `_`. Exceptions are listed in `REPOS` in
-`jnr00_menu/updates.rb`.
+`jnr00_menu/updates.rb`. A public repository that follows this is offered as a new plugin
+to everyone who does not have it. Forks and archived repositories are left out.
 
 To build the installer, zip `jnr00_menu.rb` and the `jnr00_menu` folder together and rename
 the file to `.rbz`.

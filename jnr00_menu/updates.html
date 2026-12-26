@@ -20,6 +20,8 @@ th,.s{white-space:nowrap}th:first-child{width:38%}
 .current .s{color:#1b6e35}.current .s:before{background:#2e9e50}
 .update .s,.working .s{color:#0b5cad;font-weight:600}.update .s:before,.working .s:before{background:#1a73d1}
 .restart .s{color:#8a5200}.restart .s:before{background:#e08a00}
+.new .s{color:#6a3fa0;font-weight:600}.new .s:before{background:#8250c4}.installed .s{color:#1b6e35}.installed .s:before{background:#2e9e50}
+.about{color:#555;font-size:12px}
 .error .s,.failed .s{color:#b3261e}.error .s:before,.failed .s:before{background:#d33}
 .missing .name,.missing .s,.missing .v{color:#6b6b6b}
 button{font:inherit;padding:5px 12px;margin-left:8px;border:1px solid #1a66b8;border-radius:4px;background:#1a66b8;color:#fff;cursor:pointer;white-space:nowrap}
@@ -33,34 +35,36 @@ a{color:#0b5cad;cursor:pointer}
 <footer><div id="hint"></div></footer>
 <script>
 var LABEL={checking:'Checking...',current:'Up to date',update:'Update available',newer:'Yours is newer',missing:'Not on GitHub',
-  failed:'Could not check',working:'Updating...',restart:'Restart SketchUp',error:'Not updated'};
+  failed:'Could not check',working:'Installing...',restart:'Restart SketchUp',error:'Did not work','new':'Not installed',installed:'Installed'};
 var $=function(id){return document.getElementById(id)};
 function el(tag,text,cls){var e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
 function render(d){
   var rows=$('rows'),n={};rows.textContent='';
   d.items.forEach(function(i){
     n[i.state]=(n[i.state]||0)+1;
-    var tr=el('tr','',i.state),a=el('td'),l=el('td','','v'),s=el('td'),b=el('td'),can=i.state==='update'||i.state==='error';
-    a.appendChild(el('div',i.name,'name'));if(i.note)a.appendChild(el('div',i.note,'note'));
-    tr.appendChild(a);tr.appendChild(el('td',i.have,'v'));
+    var tr=el('tr','',i.state),a=el('td'),l=el('td','','v'),s=el('td'),b=el('td'),can=/^(update|error|new)$/.test(i.state);
+    a.appendChild(el('div',i.name,'name'));if(i.about&&!i.have)a.appendChild(el('div',i.about,'about'));if(i.note)a.appendChild(el('div',i.note,'note'));
+    tr.appendChild(a);tr.appendChild(el('td',i.have||'\u2013','v'));
     if(i.latest){var g=el('a',i.latest);g.href='#';g.title='Open on GitHub';g.onclick=function(e){e.preventDefault();sketchup.github(i.id)};l.appendChild(g)}
     else l.textContent='\u2013';
     tr.appendChild(l);s.appendChild(el('span',LABEL[i.state],'s'));tr.appendChild(s);
-    var u=el('button',i.state==='error'?'Try again':'Update');u.disabled=d.busy||!can;
+    var u=el('button',i.state==='error'?'Try again':i.have?'Update':'Install');u.disabled=d.busy||!can;
     u.setAttribute('aria-label',u.textContent+' '+i.name);
     if(i.state==='missing')u.title='This plugin is not on GitHub';
     u.onclick=function(){sketchup.update(i.id)};b.appendChild(u);tr.appendChild(b);rows.appendChild(tr);
   });
-  var up=n.update||0,t;
-  if(n.checking)t='Checking GitHub...';else if(n.working)t='Updating...';
+  var up=n.update||0,fresh=n['new']||0,t;
+  if(n.checking)t='Checking GitHub...';else if(n.working)t='Installing...';
   else if(up)t=up+(up===1?' update available':' updates available');
-  else if(n.error)t='Some plugins were not updated';
+  else if(n.error)t='Some plugins were not installed';
   else if(n.failed)t='Could not check every plugin';
   else if(n.restart)t='Restart SketchUp to finish';
-  else t='No updates available';
+  else t=fresh?'':'No updates available';
+  if(fresh&&!n.checking&&!n.working)t+=(t?', ':'')+fresh+(fresh===1?' new plugin':' new plugins');
   $('summary').textContent=t;
   $('hint').textContent=n.restart?'Save your model and restart SketchUp to use the new versions.':
     n.failed?'Check the internet connection, then check again.':
+    d.unlisted?'Could not look for new plugins. Try again later.':
     n.missing?n.missing+(n.missing===1?' plugin is':' plugins are')+' not on GitHub, so '+(n.missing===1?'it':'they')+' cannot be updated from here.':'';
   $('all').disabled=d.busy||!up;$('again').disabled=d.busy;
 }
