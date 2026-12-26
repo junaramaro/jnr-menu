@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>JNR Updates</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;font:13px/1.4 "Segoe UI",-apple-system,Arial,sans-serif;color:#222;background:#fff}
+header,footer{display:flex;align-items:center;padding:12px 16px;background:#f5f5f5}
+header{border-bottom:1px solid #ddd}footer{border-top:1px solid #ddd}
+#summary{flex:1;font-size:14px;font-weight:600}
+#hint{flex:1;color:#555}
+main{flex:1;overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{position:sticky;top:0;background:#fff;text-align:left;font-weight:600;color:#555;font-size:12px}
+th,td{padding:8px 6px;border-bottom:1px solid #eee}
+th:first-child,td:first-child{padding-left:16px}th:last-child,td:last-child{padding-right:16px;text-align:right}
+.v{font-variant-numeric:tabular-nums;white-space:nowrap}
+.name{font-weight:600}
+th,.s{white-space:nowrap}th:first-child{width:38%}
+.note{color:#b3261e;font-size:12px}
+.s:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:#999}
+.current .s{color:#1b6e35}.current .s:before{background:#2e9e50}
+.update .s,.working .s{color:#0b5cad;font-weight:600}.update .s:before,.working .s:before{background:#1a73d1}
+.restart .s{color:#8a5200}.restart .s:before{background:#e08a00}
+.error .s,.failed .s{color:#b3261e}.error .s:before,.failed .s:before{background:#d33}
+.missing .name,.missing .s,.missing .v{color:#6b6b6b}
+button{font:inherit;padding:5px 12px;margin-left:8px;border:1px solid #1a66b8;border-radius:4px;background:#1a66b8;color:#fff;cursor:pointer;white-space:nowrap}
+button.plain{background:#fff;color:#222;border-color:#aaa}
+button:disabled{background:#e6e6e6;border-color:#d5d5d5;color:#8a8a8a;cursor:default}
+button:focus-visible{outline:2px solid #222;outline-offset:2px}
+a{color:#0b5cad;cursor:pointer}
+</style></head><body>
+<header><div id="summary" role="status">Checking GitHub...</div><button id="again" class="plain">Check again</button><button id="all">Update all</button></header>
+<main><table><thead><tr><th>Plugin</th><th>Installed</th><th>On GitHub</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></main>
+<footer><div id="hint"></div></footer>
+<script>
+var LABEL={checking:'Checking...',current:'Up to date',update:'Update available',newer:'Yours is newer',missing:'Not on GitHub',
+  failed:'Could not check',working:'Updating...',restart:'Restart SketchUp',error:'Not updated'};
+var $=function(id){return document.getElementById(id)};
+function el(tag,text,cls){var e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+function render(d){
+  var rows=$('rows'),n={};rows.textContent='';
+  d.items.forEach(function(i){
+    n[i.state]=(n[i.state]||0)+1;
+    var tr=el('tr','',i.state),a=el('td'),l=el('td','','v'),s=el('td'),b=el('td'),can=i.state==='update'||i.state==='error';
+    a.appendChild(el('div',i.name,'name'));if(i.note)a.appendChild(el('div',i.note,'note'));
+    tr.appendChild(a);tr.appendChild(el('td',i.have,'v'));
+    if(i.latest){var g=el('a',i.latest);g.href='#';g.title='Open on GitHub';g.onclick=function(e){e.preventDefault();sketchup.github(i.id)};l.appendChild(g)}
+    else l.textContent='\u2013';
+    tr.appendChild(l);s.appendChild(el('span',LABEL[i.state],'s'));tr.appendChild(s);
+    var u=el('button',i.state==='error'?'Try again':'Update');u.disabled=d.busy||!can;
+    u.setAttribute('aria-label',u.textContent+' '+i.name);
+    if(i.state==='missing')u.title='This plugin is not on GitHub';
+    u.onclick=function(){sketchup.update(i.id)};b.appendChild(u);tr.appendChild(b);rows.appendChild(tr);
+  });
+  var up=n.update||0,t;
+  if(n.checking)t='Checking GitHub...';else if(n.working)t='Updating...';
+  else if(up)t=up+(up===1?' update available':' updates available');
+  else if(n.error)t='Some plugins were not updated';
+  else if(n.failed)t='Could not check every plugin';
+  else if(n.restart)t='Restart SketchUp to finish';
+  else t='No updates available';
+  $('summary').textContent=t;
+  $('hint').textContent=n.restart?'Save your model and restart SketchUp to use the new versions.':
+    n.failed?'Check the internet connection, then check again.':
+    n.missing?n.missing+(n.missing===1?' plugin is':' plugins are')+' not on GitHub, so '+(n.missing===1?'it':'they')+' cannot be updated from here.':'';
+  $('all').disabled=d.busy||!up;$('again').disabled=d.busy;
+}
+$('again').onclick=function(){sketchup.check()};$('all').onclick=function(){sketchup.update_all()};
+$('all').disabled=true;
+if(window.sketchup)sketchup.ready();
+</script></body></html>
