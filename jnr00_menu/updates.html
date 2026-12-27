@@ -14,7 +14,7 @@ th,td{padding:8px 6px;border-bottom:1px solid #eee}
 th:first-child,td:first-child{padding-left:16px}th:last-child,td:last-child{padding-right:16px;text-align:right}
 .v{font-variant-numeric:tabular-nums;white-space:nowrap}
 .name{font-weight:600}
-th,.s{white-space:nowrap}th:first-child{width:38%}
+th,.s{white-space:nowrap}th:first-child{width:36%}
 .note{color:#b3261e;font-size:12px}
 .s:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:#999}
 .current .s{color:#1b6e35}.current .s:before{background:#2e9e50}
@@ -29,29 +29,73 @@ button.plain{background:#fff;color:#222;border-color:#aaa}
 button:disabled{background:#e6e6e6;border-color:#d5d5d5;color:#8a8a8a;cursor:default}
 button:focus-visible{outline:2px solid #222;outline-offset:2px}
 a{color:#0b5cad;cursor:pointer}
+.links{margin-top:2px;font-size:12px}
+.link{background:none;border:0;padding:0;margin:0 14px 0 0;color:#0b5cad;text-decoration:underline;font-size:12px}
+.link:disabled{background:none;color:#8a8a8a;text-decoration:none}
+.sw{width:36px;height:20px;padding:0;margin:0;border-radius:10px;background:#8a8a8a;border:0;position:relative;vertical-align:middle}
+.sw:after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff}
+.sw[aria-checked=true]{background:#2e8b47}.sw[aria-checked=true]:after{left:19px}
+.sw:disabled{background:#d5d5d5}.sw:disabled[aria-checked=true]{background:#a9cfb3}
+.later{color:#8a5200;font-size:12px}
+.changes td{background:#f8f9fb;padding:10px 16px 14px;text-align:left!important}
+.changes h3{margin:10px 0 4px;font-size:13px}.changes h3:first-child{margin-top:0}
+.changes h4{margin:8px 0 2px;font-size:12px;color:#444}
+.changes p{margin:4px 0;max-width:75ch}.changes ul{margin:4px 0;padding-left:20px;max-width:75ch}
 </style></head><body>
 <header><div id="summary" role="status">Checking GitHub...</div><button id="again" class="plain">Check again</button><button id="all">Update all</button></header>
-<main><table><thead><tr><th>Plugin</th><th>Installed</th><th>On GitHub</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></main>
+<main><table><thead><tr><th>Plugin</th><th>On</th><th>Installed</th><th>On GitHub</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></main>
 <footer><div id="hint"></div></footer>
 <script>
 var LABEL={checking:'Checking...',current:'Up to date',update:'Update available',newer:'Yours is newer',missing:'Not on GitHub',
   failed:'Could not check',working:'Installing...',restart:'Restart SketchUp',error:'Did not work','new':'Not installed',installed:'Installed'};
 var $=function(id){return document.getElementById(id)};
 function el(tag,text,cls){var e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+var open={};
+function button(text,cls,key,label,act){var b=el('button',text,cls);b.setAttribute('data-key',key);if(label)b.setAttribute('aria-label',label);b.onclick=act;return b}
+function notes(i){
+  var tr=el('tr','','changes'),td=el('td');td.colSpan=6;tr.appendChild(td);
+  var c=i.changes;
+  if(!c||c==='loading')td.appendChild(el('p','Loading...'));
+  else if(c==='failed')td.appendChild(el('p','Could not read the notes from GitHub. Close this and try again later.'));
+  else if(!c.length)td.appendChild(el('p','There are no notes for this version on GitHub.'));
+  else c.forEach(function(v){
+    td.appendChild(el('h3','Version '+v.version));var ul=null;
+    v.text.split('\n').forEach(function(l){
+      if(l.indexOf('- ')===0){if(!ul){ul=el('ul');td.appendChild(ul)}ul.appendChild(el('li',l.slice(2)));return}
+      ul=null;if(!l)return;
+      td.appendChild(l.indexOf('# ')===0?el('h4',l.slice(2)):el('p',l));
+    });
+  });
+  return tr;
+}
 function render(d){
-  var rows=$('rows'),n={};rows.textContent='';
+  var rows=$('rows'),n={},pending=0,held=document.activeElement&&document.activeElement.getAttribute('data-key');rows.textContent='';
   d.items.forEach(function(i){
     n[i.state]=(n[i.state]||0)+1;
     var tr=el('tr','',i.state),a=el('td'),l=el('td','','v'),s=el('td'),b=el('td'),can=/^(update|error|new)$/.test(i.state);
     a.appendChild(el('div',i.name,'name'));if(i.about&&!i.have)a.appendChild(el('div',i.about,'about'));if(i.note)a.appendChild(el('div',i.note,'note'));
-    tr.appendChild(a);tr.appendChild(el('td',i.have||'\u2013','v'));
-    if(i.latest){var g=el('a',i.latest);g.href='#';g.title='Open on GitHub';g.onclick=function(e){e.preventDefault();sketchup.github(i.id)};l.appendChild(g)}
-    else l.textContent='\u2013';
+    if(i.latest){
+      var ln=el('div','','links'),w=button(open[i.id]?'Hide changes':"What's new",'link','c'+i.id,"What's new in "+i.name,function(){
+        open[i.id]=!open[i.id];if(open[i.id]&&!Array.isArray(i.changes))sketchup.changes(i.id);render(d)});
+      w.setAttribute('aria-expanded',!!open[i.id]);ln.appendChild(w);
+      ln.appendChild(button('GitHub','link','g'+i.id,i.name+' on GitHub',function(){sketchup.github(i.id)}));a.appendChild(ln);
+    }
+    tr.appendChild(a);
+    var o=el('td'),later=i.on!==null&&!i.on&&i.running;
+    if(i.on!==null){
+      var sw=button('','sw','s'+i.id,i.name,function(){sketchup['switch'](i.id,!i.on)});
+      sw.setAttribute('role','switch');sw.setAttribute('aria-checked',!!i.on);sw.disabled=d.busy||i.fixed;
+      sw.title=i.fixed?'This menu is needed to turn the others on. Use Extension Manager to turn it off.':i.on?'Turn off':'Turn on';
+      o.appendChild(sw);if(later){pending++;a.appendChild(el('div','Turns off when SketchUp restarts','later'))}
+    }
+    tr.appendChild(o);tr.appendChild(el('td',i.have||'\u2013','v'));
+    l.textContent=i.latest||'\u2013';
     tr.appendChild(l);s.appendChild(el('span',LABEL[i.state],'s'));tr.appendChild(s);
     var u=el('button',i.state==='error'?'Try again':i.have?'Update':'Install');u.disabled=d.busy||!can;
     u.setAttribute('aria-label',u.textContent+' '+i.name);
     if(i.state==='missing')u.title='This plugin is not on GitHub';
-    u.onclick=function(){sketchup.update(i.id)};b.appendChild(u);tr.appendChild(b);rows.appendChild(tr);
+    u.onclick=function(){sketchup.update(i.id)};u.setAttribute('data-key','u'+i.id);b.appendChild(u);tr.appendChild(b);rows.appendChild(tr);
+    if(open[i.id]&&i.latest)rows.appendChild(notes(i));
   });
   var up=n.update||0,fresh=n['new']||0,t;
   if(n.checking)t='Checking GitHub...';else if(n.working)t='Installing...';
@@ -64,9 +108,11 @@ function render(d){
   $('summary').textContent=t;
   $('hint').textContent=n.restart?'Save your model and restart SketchUp to use the new versions.':
     n.failed?'Check the internet connection, then check again.':
+    pending?'Save your model and restart SketchUp to finish turning plugins off.':
     d.unlisted?'Could not look for new plugins. Try again later.':
     n.missing?n.missing+(n.missing===1?' plugin is':' plugins are')+' not on GitHub, so '+(n.missing===1?'it':'they')+' cannot be updated from here.':'';
   $('all').disabled=d.busy||!up;$('again').disabled=d.busy;
+  if(held){var h=document.querySelector('[data-key="'+held+'"]');if(h)h.focus()}
 }
 $('again').onclick=function(){sketchup.check()};$('all').onclick=function(){sketchup.update_all()};
 $('all').disabled=true;

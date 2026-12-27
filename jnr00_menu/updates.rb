@@ -2,6 +2,7 @@
 require 'json'
 require 'tmpdir'
 require_relative 'archive'
+require_relative 'changes'
 
 module JNRMenu
   # Extensions > JNR > Check for Updates.
@@ -19,9 +20,11 @@ module JNRMenu
     }.freeze
     RAW = "https://raw.githubusercontent.com/#{OWNER}".freeze
     LIST = "https://api.github.com/users/#{OWNER}/repos?per_page=100".freeze
+    API = "https://api.github.com/repos/#{OWNER}".freeze
+    SELF = 'jnr00_menu'.freeze
     PATIENCE = 30 # seconds
 
-    Item = Struct.new(:id, :name, :have, :latest, :state, :note, :about)
+    Item = Struct.new(:id, :name, :have, :latest, :state, :note, :about, :changes)
 
     class << self
       def show
@@ -31,12 +34,14 @@ module JNRMenu
         end
         @dialog = UI::HtmlDialog.new(
           dialog_title: 'JNR Updates', preferences_key: 'JNRMenu_Updates', style: UI::HtmlDialog::STYLE_DIALOG,
-          width: 700, height: 600, min_width: 520, min_height: 320, resizable: true
+          width: 780, height: 680, min_width: 600, min_height: 320, resizable: true
         )
         @dialog.add_action_callback('ready') { |_| check }
         @dialog.add_action_callback('check') { |_| check }
         @dialog.add_action_callback('update') { |_, id| update([id]) }
         @dialog.add_action_callback('update_all') { |_| update(items.select { |i| i.state == 'update' }.map(&:id)) }
+        @dialog.add_action_callback('changes') { |_, id| changes(id) }
+        @dialog.add_action_callback('switch') { |_, id, on| switch(id, on) }
         @dialog.add_action_callback('github') { |_, id| open_github(id) }
         @dialog.set_file(File.join(__dir__.dup.force_encoding('UTF-8'), 'updates.html'))
         @dialog.show
@@ -179,6 +184,8 @@ module JNRMenu
       end
 
       def install(item, body, file)
+        fresh = item.have.nil?
+        off = !fresh && extension(item.id) && !extension(item.id).load_on_start?
         model = Sketchup.active_model
         model.select_tool(nil) if model
         Dir.mktmpdir do |dir|
@@ -186,13 +193,15 @@ module JNRMenu
           File.binwrite(path, body)
           Sketchup.install_from_archive(path, false)
         end
-        fresh = item.have.nil?
         item.have = on_disk(item.id) || item.have
+        extension(item.id).uncheck if off && extension(item.id).load_on_start? # stays off
         unless item.have == item.latest
           raise Archive::Bad, fresh ? 'SketchUp did not install it.' : "SketchUp did not install it. Version #{item.have} is still there."
         end
         # SketchUp starts a new plugin right away, but an updated one after a restart.
-        item.state = fresh && running?(item.id) ? 'installed' : 'restart'
+        item.state = if fresh then running?(item.id) ? 'installed' : 'restart'
+                     else running?(item.id) ? 'restart' : 'current'
+                     end
       end
 
       def running?(id)
@@ -202,6 +211,54 @@ module JNRMenu
 
       def extension(id)
         Sketchup.extensions.find { |e| File.basename(e.extension_path.to_s.tr('\\', '/'), '.*') == id }
+      end
+
+      # ---- what changed ------------------------------------------------------
+
+      # Asked for one plugin at a time, because GitHub limits how often it answers.
+      def changes(id)
+        item = items.find { |i| i.id == id }
+        return unless item && item.latest && !item.changes.is_a?(Array) && item.changes != 'loading'
+        item.changes = 'loading'
+        render
+        get("#{API}/#{repo(id)}/releases?per_page=50") do |status, body|
+          notes = status == 200 ? Changes.from_releases(body) : nil
+          if notes && notes.key?(item.latest)
+            told(item, notes)
+          else # no notes for the newest version
+            get("#{API}/#{repo(id)}/commits?per_page=100") do |code, list|
+              commits = code == 200 ? Changes.from_commits(list) : nil
+              told(item, notes || commits ? (commits || {}).merge(notes || {}) : nil)
+            end
+          end
+        end
+      end
+
+      def told(item, notes)
+        item.changes = notes ? Changes.pick(notes, item.have, item.latest) : 'failed'
+        render
+      end
+
+      # ---- on and off --------------------------------------------------------
+
+      # On works at once. Off works from the next start, because SketchUp cannot
+      # take a running plugin out.
+      def switch(id, on)
+        ext = extension(id)
+        if ext && id != SELF && !@busy
+          on ? ext.check : ext.uncheck
+        end
+      rescue StandardError => e
+        item = items.find { |i| i.id == id }
+        item.note = "SketchUp could not turn it #{on ? 'on' : 'off'}: #{e.message}" if item
+      ensure
+        render
+      end
+
+      # What the window needs to know about one row.
+      def row(item)
+        ext = item.have && extension(item.id)
+        item.to_h.merge(on: ext ? ext.load_on_start? : nil, running: ext ? ext.loaded? : nil, fixed: item.id == SELF)
       end
 
       # ---- small things ------------------------------------------------------
@@ -243,8 +300,8 @@ module JNRMenu
 
       def render
         return unless @dialog && @dialog.visible?
-        data = { busy: @busy ? true : false, unlisted: @unlisted ? true : false, items: items.map(&:to_h) }
-        @dialog.execute_script("render(#{JSON.generate(data)})")
+        data = { busy: @busy ? true : false, unlisted: @unlisted ? true : false, items: items.map { |i| row(i) } }
+        @dialog.execute_script("render(#{JSON.generate(data).gsub("\u2028", ' ').gsub("\u2029", ' ')})")
       end
     end
   end

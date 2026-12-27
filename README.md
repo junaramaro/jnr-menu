@@ -1,7 +1,7 @@
 # JNR Menu for SketchUp
 
 Puts the menus of all JNR plugins under one **Extensions > JNR** entry, and updates the
-plugins, or adds new ones, from GitHub.
+plugins, adds new ones and turns them on or off.
 
 ![Drawing of the Extensions menu. Before, nine JNR entries are spread between other extensions. With JNR Menu, one JNR entry opens a submenu that holds them all](docs/images/menu.png)
 
@@ -13,6 +13,8 @@ plugins, or adds new ones, from GitHub.
   GitHub and whether it is up to date. **Update** installs the newer one.
 - **New plugins.** JNR plugins on GitHub that you don't have are listed too, with an
   **Install** button.
+- **What's new** shows what changed in a version before you install it.
+- **On and off.** A switch for each plugin, and a link to its page on GitHub.
 
 ## The menu
 
@@ -48,6 +50,21 @@ leaves it alone:
 
 ![The window with Solid Doctor at the end, marked Not installed, and an Install button](docs/images/updates-new.png)
 
+### What's new
+
+**What's new** shows the changes in every version after yours, or in the newest version when
+you are up to date.
+
+![The window with the changes of Site Survey Tools 4.6.0 opened under its row](docs/images/updates-changes.png)
+
+### On and off
+
+Turning a plugin on works at once. Turning it off works after a restart, because SketchUp
+cannot take out a plugin that is running. A plugin that is off stays installed, and stays
+off when you update it. JNR Menu itself can only be turned off in Extension Manager.
+
+![The window with JNRAMRSU off, and JNR Align & Distribute marked Turns off when SketchUp restarts](docs/images/updates-off.png)
+
 | Status | Meaning |
 |---|---|
 | Up to date | You have the version that is on GitHub |
@@ -75,7 +92,7 @@ flowchart TD
 
 ## Install
 
-1. Download `dist/jnr00_menu_1.2.0.rbz`.
+1. Download `dist/jnr00_menu_1.3.0.rbz`.
 2. In SketchUp, open **Extension Manager > Install Extension** and choose the file.
 3. Restart SketchUp and open **Extensions > JNR**.
 
@@ -101,8 +118,12 @@ in `jnr00_menu/main.rb`.
 
 For updates, a repository under `junaramaro` needs:
 
-- the loader file at the top level, with a line such as `VERSION = '1.2.0'`
-- the installer at `dist/<plugin>_<version>.rbz`, such as `dist/jnr00_menu_1.2.0.rbz`
+- the loader file at the top level, with a line such as `VERSION = '1.3.0'`
+- the installer at `dist/<plugin>_<version>.rbz`, such as `dist/jnr00_menu_1.3.0.rbz`
+
+**What's new** comes from the release notes, for releases with a tag such as `v1.3.0`. Parts
+on installing and testing are left out. A version without notes is described by its commits,
+such as `1.3.0: what changed`.
 
 The repository has the plugin's name with `-` for `_`. Exceptions are listed in `REPOS` in
 `jnr00_menu/updates.rb`. A public repository that follows this is offered as a new plugin

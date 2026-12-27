@@ -29,7 +29,6 @@ module JNRMenu
       return original unless args.empty? || JNRMenu.extensions_menu?(args[0])
       from = caller_locations(1, 1)
       return original unless from && from[0] && JNRMenu.member?(from[0].path)
-      # Made on first use, so there is no empty entry without JNR plugins.
       JNRMenu.submenu(original)
     rescue StandardError => e
       # Grouping must never stop a plugin from loading.
@@ -46,6 +45,8 @@ module JNRMenu
   end
 
   unless file_loaded?(__FILE__)
+    # Made at once, so that plugins can be turned on again when all of them are off.
+    submenu(UI.menu('Extensions'))
     UI.singleton_class.send(:prepend, Redirect)
     file_loaded(__FILE__)
   end
