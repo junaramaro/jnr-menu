@@ -23,12 +23,13 @@ module JNRMenu
     API = "https://api.github.com/repos/#{OWNER}".freeze
     SELF = 'jnr00_menu'.freeze
     PATIENCE = 30 # seconds
+    DOWNLOAD = 180 # seconds, for slow connections
 
     Item = Struct.new(:id, :name, :have, :latest, :state, :note, :about, :changes)
 
     class << self
       def show
-        if @dialog && @dialog.visible?
+        if open?
           @dialog.bring_to_front
           return check
         end
@@ -42,9 +43,14 @@ module JNRMenu
         @dialog.add_action_callback('update_all') { |_| update(items.select { |i| i.state == 'update' }.map(&:id)) }
         @dialog.add_action_callback('changes') { |_, id| changes(id) }
         @dialog.add_action_callback('switch') { |_, id, on| switch(id, on) }
+        @dialog.add_action_callback('startup') { |_, on| Startup.on = on }
         @dialog.add_action_callback('github') { |_, id| open_github(id) }
         @dialog.set_file(File.join(__dir__.dup.force_encoding('UTF-8'), 'updates.html'))
         @dialog.show
+      end
+
+      def open?
+        !@dialog.nil? && @dialog.visible?
       end
 
       # ---- checking ----------------------------------------------------------
@@ -69,6 +75,7 @@ module JNRMenu
         @waiting -= 1
         @busy = false if @waiting.zero?
         render
+        Startup.told(items) if @waiting.zero? && open?
       end
 
       # Goes through the public repositories for plugins that are not installed.
@@ -102,7 +109,9 @@ module JNRMenu
         version = version_in(loader)
         return unless version # not a plugin
         name = loader.dup.force_encoding('UTF-8').scrub[/SketchupExtension\.new\(\s*(['"])(.+?)\1/, 2]
-        items << Item.new(id, name || id, nil, version, 'new', nil, about)
+        item = Item.new(id, name || id, nil, version, 'new', nil, about)
+        too_new(item, loader)
+        items << item
         items.sort_by! { |i| [i.have ? 0 : 1, i.name.downcase] }
       end
 
@@ -114,6 +123,26 @@ module JNRMenu
           elsif status == 404 then 'missing'
           else 'failed'
           end
+        too_new(item, body) if item.state == 'update'
+      end
+
+      # A version made for a newer SketchUp is not offered, because it would not load.
+      def too_new(item, loader)
+        need = needs(loader)
+        return if need.nil? || need <= year(Sketchup.version.to_i)
+        item.state = 'needs'
+        item.note = "Version #{item.latest} needs SketchUp #{need} or newer."
+      end
+
+      # The oldest SketchUp that a loader file accepts, such as 2020, or nil.
+      def needs(loader)
+        text = loader.to_s.dup.force_encoding('UTF-8').scrub
+        found = text[/Sketchup\.version\.to_i\s*<\s*(\d+)/, 1] || text[/MIN_SKETCHUP\s*=\s*(\d+)/, 1]
+        found && year(found.to_i)
+      end
+
+      def year(number)
+        number < 100 ? number + 2000 : number
       end
 
       # Every registered plugin that belongs in the JNR menu.
@@ -166,12 +195,11 @@ module JNRMenu
         item.note = nil
         render
         file = "#{item.id}_#{item.latest}.rbz"
-        get("#{RAW}/#{repo(item.id)}/HEAD/dist/#{file}") do |status, body|
+        get("#{RAW}/#{repo(item.id)}/HEAD/dist/#{file}", DOWNLOAD) do |status, body|
           begin
             raise Archive::Bad, "#{file} is not in the dist folder on GitHub yet." if status == 404
             raise Archive::Bad, 'The download failed. Check the internet connection and try again.' unless status == 200
-            Archive.check(body, item.id, item.latest)
-            install(item, body, file)
+            install(item, body, file, Archive.check(body, item.id, item.latest))
           rescue Archive::Bad => e
             item.state = 'error'
             item.note = e.message
@@ -183,25 +211,58 @@ module JNRMenu
         end
       end
 
-      def install(item, body, file)
+      # The files that are replaced are kept until the new ones are all in place.
+      # If anything goes wrong they are put back, so a plugin is never left broken.
+      def install(item, body, file, files)
+        kept = files.keys.map { |name| [name, read(name)] }.to_h
         fresh = item.have.nil?
         off = !fresh && extension(item.id) && !extension(item.id).load_on_start?
         model = Sketchup.active_model
         model.select_tool(nil) if model
-        Dir.mktmpdir do |dir|
-          path = File.join(dir, file)
-          File.binwrite(path, body)
-          Sketchup.install_from_archive(path, false)
-        end
+        hand_over(body, file)
+        whole = files.all? { |name, content| read(name) == content }
+        raise Archive::Bad, 'It was not installed completely.' unless whole
         item.have = on_disk(item.id) || item.have
         extension(item.id).uncheck if off && extension(item.id).load_on_start? # stays off
-        unless item.have == item.latest
-          raise Archive::Bad, fresh ? 'SketchUp did not install it.' : "SketchUp did not install it. Version #{item.have} is still there."
-        end
         # SketchUp starts a new plugin right away, but an updated one after a restart.
         item.state = if fresh then running?(item.id) ? 'installed' : 'restart'
                      else running?(item.id) ? 'restart' : 'current'
                      end
+      rescue Exception => e # rubocop:disable Lint/RescueException
+        # SketchUp raises a plain Exception when it cannot install a file.
+        put_back(kept || {})
+        raise if e.is_a?(SystemExit) || e.is_a?(NoMemoryError)
+        item.have = on_disk(item.id)
+        why = e.is_a?(Archive::Bad) ? e.message : "SketchUp could not install it (#{e.message})."
+        raise Archive::Bad, "#{why} #{item.have ? "You still have version #{item.have}." : 'Nothing was added.'}"
+      end
+
+      def hand_over(body, file)
+        done = false
+        Dir.mktmpdir do |dir|
+          path = File.join(dir, file)
+          File.binwrite(path, body)
+          Sketchup.install_from_archive(path, false)
+          done = true
+        end
+      rescue SystemCallError
+        raise unless done # only the temporary file could not be removed
+      end
+
+      def read(name)
+        File.binread(File.join(PLUGINS, name))
+      rescue SystemCallError
+        nil
+      end
+
+      def put_back(kept)
+        kept.each do |name, content|
+          next if read(name) == content
+          path = File.join(PLUGINS, name)
+          content ? File.binwrite(path, content) : File.delete(path)
+        end
+      rescue SystemCallError => e
+        puts "JNR Menu: #{e.message}"
       end
 
       def running?(id)
@@ -277,7 +338,7 @@ module JNRMenu
       end
 
       # Calls back once with the status (0 when there was no answer) and the body.
-      def get(url)
+      def get(url, patience = PATIENCE)
         @requests ||= []
         request = Sketchup::Http::Request.new(url, Sketchup::Http::GET)
         done = false
@@ -290,7 +351,7 @@ module JNRMenu
           yield status, body
         end
         @requests << request # or Ruby may clear it away while it runs
-        timer = UI.start_timer(PATIENCE, false) do
+        timer = UI.start_timer(patience, false) do
           timer = nil
           finish.call(0, nil)
           request.cancel
@@ -299,8 +360,8 @@ module JNRMenu
       end
 
       def render
-        return unless @dialog && @dialog.visible?
-        data = { busy: @busy ? true : false, unlisted: @unlisted ? true : false, items: items.map { |i| row(i) } }
+        return unless open?
+        data = { busy: @busy ? true : false, unlisted: @unlisted ? true : false, startup: Startup.on?, items: items.map { |i| row(i) } }
         @dialog.execute_script("render(#{JSON.generate(data).gsub("\u2028", ' ').gsub("\u2029", ' ')})")
       end
     end

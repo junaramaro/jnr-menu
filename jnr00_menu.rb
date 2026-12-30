@@ -6,9 +6,11 @@ require 'sketchup.rb'
 require 'extensions.rb'
 
 module JNRMenu
-  VERSION = '1.3.0'.freeze unless const_defined?(:VERSION, false)
+  VERSION = '1.4.0'.freeze unless const_defined?(:VERSION, false)
 
-  unless file_loaded?(__FILE__)
+  if Sketchup.version.to_i < 17
+    UI.messagebox('JNR Menu needs SketchUp 2017 or newer, so it was not loaded.')
+  elsif !file_loaded?(__FILE__)
     dir = __dir__.dup
     dir.force_encoding('UTF-8')
     # The Plugins folder, used to tell which plugin is asking for a menu.

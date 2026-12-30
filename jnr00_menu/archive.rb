@@ -10,7 +10,7 @@ module JNRMenu
 
     module_function
 
-    # Raises Bad unless data is a whole copy of this plugin in this version.
+    # The files in it. Raises Bad unless it is a whole copy of this plugin in this version.
     def check(data, id, version)
       files = read(data)
       loader = "#{id}.rb"
@@ -20,7 +20,7 @@ module JNRMenu
       raise Bad, "The file on GitHub also contains #{odd}, which does not belong to this plugin." if odd
       found = JNRMenu::Updates.version_in(files[loader])
       raise Bad, "The file on GitHub is version #{found || 'unknown'}, not #{version}." unless found == version
-      true
+      files
     end
 
     # Loaders that some plugins keep for their older names.

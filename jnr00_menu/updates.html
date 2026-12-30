@@ -6,7 +6,8 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;font:13px/1.4 "Seg
 header,footer{display:flex;align-items:center;padding:12px 16px;background:#f5f5f5}
 header{border-bottom:1px solid #ddd}footer{border-top:1px solid #ddd}
 #summary{flex:1;font-size:14px;font-weight:600}
-#hint{flex:1;color:#555}
+#hint{flex:1;color:#555;padding-right:16px}
+label{white-space:nowrap;cursor:pointer}label input{vertical-align:-2px;margin:0 4px 0 0}
 main{flex:1;overflow:auto}
 table{width:100%;border-collapse:collapse}
 th{position:sticky;top:0;background:#fff;text-align:left;font-weight:600;color:#555;font-size:12px}
@@ -19,6 +20,7 @@ th,.s{white-space:nowrap}th:first-child{width:36%}
 .s:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:#999}
 .current .s{color:#1b6e35}.current .s:before{background:#2e9e50}
 .update .s,.working .s{color:#0b5cad;font-weight:600}.update .s:before,.working .s:before{background:#1a73d1}
+.needs .s{color:#6b6b6b;white-space:normal}.needs .note{color:#6b6b6b}
 .restart .s{color:#8a5200}.restart .s:before{background:#e08a00}
 .new .s{color:#6a3fa0;font-weight:600}.new .s:before{background:#8250c4}.installed .s{color:#1b6e35}.installed .s:before{background:#2e9e50}
 .about{color:#555;font-size:12px}
@@ -44,10 +46,10 @@ a{color:#0b5cad;cursor:pointer}
 </style></head><body>
 <header><div id="summary" role="status">Checking GitHub...</div><button id="again" class="plain">Check again</button><button id="all">Update all</button></header>
 <main><table><thead><tr><th>Plugin</th><th>On</th><th>Installed</th><th>On GitHub</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></main>
-<footer><div id="hint"></div></footer>
+<footer><div id="hint"></div><label><input type="checkbox" id="startup" checked> Tell me about updates when SketchUp starts</label></footer>
 <script>
 var LABEL={checking:'Checking...',current:'Up to date',update:'Update available',newer:'Yours is newer',missing:'Not on GitHub',
-  failed:'Could not check',working:'Installing...',restart:'Restart SketchUp',error:'Did not work','new':'Not installed',installed:'Installed'};
+  failed:'Could not check',working:'Installing...',restart:'Restart SketchUp',error:'Did not work','new':'Not installed',installed:'Installed',needs:'Needs newer SketchUp'};
 var $=function(id){return document.getElementById(id)};
 function el(tag,text,cls){var e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
 var open={};
@@ -106,14 +108,19 @@ function render(d){
   else t=fresh?'':'No updates available';
   if(fresh&&!n.checking&&!n.working)t+=(t?', ':'')+fresh+(fresh===1?' new plugin':' new plugins');
   $('summary').textContent=t;
-  $('hint').textContent=n.restart?'Save your model and restart SketchUp to use the new versions.':
+  $('hint').textContent=n.restart&&!n.working?'Save your model and restart SketchUp to use the new versions.':
+    n.working?'Please wait. SketchUp may pause for a moment.':
+    n.error?'Your old version still works. Click Try again, or try another day.':
+    up?'Click Update all. Your models are not changed.':
     n.failed?'Check the internet connection, then check again.':
     pending?'Save your model and restart SketchUp to finish turning plugins off.':
     d.unlisted?'Could not look for new plugins. Try again later.':
     n.missing?n.missing+(n.missing===1?' plugin is':' plugins are')+' not on GitHub, so '+(n.missing===1?'it':'they')+' cannot be updated from here.':'';
+  $('startup').checked=d.startup;
   $('all').disabled=d.busy||!up;$('again').disabled=d.busy;
   if(held){var h=document.querySelector('[data-key="'+held+'"]');if(h)h.focus()}
 }
+$('startup').onchange=function(){sketchup.startup(this.checked)};
 $('again').onclick=function(){sketchup.check()};$('all').onclick=function(){sketchup.update_all()};
 $('all').disabled=true;
 if(window.sketchup)sketchup.ready();

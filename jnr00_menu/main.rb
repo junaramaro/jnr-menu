@@ -3,6 +3,7 @@
 # for the Extensions menu, it is handed the JNR submenu instead. Every other
 # plugin gets the normal menu. Toolbars and right-click menus are not touched.
 require_relative 'updates'
+require_relative 'startup'
 
 module JNRMenu
   TITLE = 'JNR'.freeze
@@ -48,6 +49,7 @@ module JNRMenu
     # Made at once, so that plugins can be turned on again when all of them are off.
     submenu(UI.menu('Extensions'))
     UI.singleton_class.send(:prepend, Redirect)
+    Startup.watch
     file_loaded(__FILE__)
   end
 end
